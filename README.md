@@ -1,13 +1,13 @@
 # EduAgent — 教育场景的 AI 多智能体辅助平台
 
-> 面向 IT 教育培训机构的 AI 原生教学辅助系统。  
+> 面向教育培训机构的 AI 原生教学辅助系统。  
 > 基于 **LangChain 1.2.10 + LangGraph 1.0.9 + FastAPI** 构建，核心大模型为 **DeepSeek-V3 / DeepSeek-Coder-V2**。
 
 ---
 
 ## 项目背景
 
-IT 教培机构每天面对四类重复性高、耗费师资的业务：
+教培机构每天面对四类重复性高、耗费师资的业务：
 
 | 场景 | 痛点 |
 |------|------|
@@ -201,127 +201,38 @@ npm run dev
 ```
 EduAgent/
 ├── backend/
-│   ├── main.py                  # FastAPI 入口 & lifespan（模型预热 + DB 迁移）
-│   ├── config.py                # pydantic-settings 配置（从 .env.local 读取）
-│   ├── dependencies.py          # JWT 鉴权依赖注入
-│   ├── api/v1/                  # 路由：qa / exam / resume / interview / auth
-│   ├── agents/                  # 四大 Agent
-│   │   ├── qa/                  # graph.py / nodes.py / state.py / prompts.py
+│   ├── main.py                 
+│   ├── config.py               
+│   ├── dependencies.py        
+│   ├── api/v1/                
+│   ├── agents/                 
+│   │   ├── qa/                
 │   │   ├── exam/
 │   │   ├── resume/
 │   │   └── interview/
 │   ├── core/
-│   │   ├── llm_factory.py       # LLM 统一工厂（DeepSeek via OpenAI 兼容接口）
-│   │   ├── orchestrator.py      # 编排器（意图路由 + Pipeline）
-│   │   ├── knowledge_base.py    # BGE-M3 向量检索
-│   │   ├── reranker.py          # BGE-Reranker 精排
-│   │   ├── memory.py            # MemorySaver 对话记忆管理
-│   │   └── retry.py             # 三层兜底重试
-│   ├── db/migrations.py         # 启动时自动执行的幂等 DDL 补丁
-│   └── mcp/                     # MCP Server（知识库检索 + Web 搜索）
+│   │   ├── llm_factory.py     
+│   │   ├── orchestrator.py     
+│   │   ├── knowledge_base.py   
+│   │   ├── reranker.py          
+│   │   ├── memory.py            
+│   │   └── retry.py             
+│   ├── db/migrations.py       
+│   └── mcp/                     
 ├── frontend/src/
-│   ├── views/                   # 页面（qa / exam / resume / interview / login）
-│   ├── api/                     # HTTP 客户端封装
-│   └── stores/                  # Pinia 状态管理
-├── models/                      # 本地模型权重（.gitignore，启动时自动下载）
+│   ├── views/                   
+│   ├── api/                     
+│   └── stores/                 
+├── models/                     
 │   ├── reranker/bge-reranker-large/
 │   ├── classifier/all-MiniLM-L6-v2/
 │   └── embedding/bge-m3/
 ├── scripts/
-│   ├── init_milvus.py           # 初始化向量集合
-│   ├── seed_data.py             # 填充测试数据
-│   ├── build_knowledge_base.py  # 导入知识库文档
-│   └── verify_env.py            # 环境自检
-├── tests/                       # 单元测试 + 集成测试（76 passed / 1 skipped）
+│   ├── init_milvus.py          
+│   ├── seed_data.py             
+│   ├── build_knowledge_base.py 
+│   └── verify_env.py            
+├── tests/                       
 ├── requirments.txt
 ├── docker-compose.yml
 └── .env.example
-```
-
----
-
-## 知识库导入
-
-首次使用或知识库重建后，需手动导入课程文档：
-
-```bash
-# 重建 Milvus Collection（Phase D 后需执行）
-python scripts/init_milvus.py
-
-# 导入文档（支持 PDF / Word / Markdown）
-python scripts/build_knowledge_base.py --file <文档路径> --course_id <课程UUID>
-```
-
----
-
-## 容错机制
-
-系统内置三层兜底，任何情况下用户都能拿到响应：
-
-| 层级 | 触发条件 | 处理方式 |
-|------|---------|---------|
-| 第一层：自动重试 | 网络抖动 / LLM 超时 | 间隔 1s / 3s 重试，最多 2 次 |
-| 第二层：Agent 降级 | 重试后仍失败 | 问答直答 / 批改跳过 Judge0 / 简历给格式提示 / 面试给基础反馈 |
-| 第三层：系统兜底 | 所有降级均失败 | 友好提示 + 已完成结果持久化 + 错误记录 |
-
----
-
-## 常见问题
-
-**Q: 后端启动报 `extra inputs are not permitted`**
-
-`.env.local` 中保留旧字段没有问题，`config.py` 已设置 `extra = "ignore"` 自动忽略。
-
-**Q: Milvus 连接超时**
-
-确认 etcd 和 milvus-standalone 容器均已 healthy：
-
-```bash
-docker-compose ps | grep -E "milvus|etcd"
-```
-
-**Q: 前端 SSE 无流式效果**
-
-QA 和面试的 SSE 接口直连 `http://localhost:8000`，不经过 Vite proxy，属于正常设计。
-
-**Q: 模拟面试如何快速结束？**
-
-点击输入框右侧的**"结束面试"**按钮，AI 将跳过剩余阶段直接生成报告（约 10-30 秒）。
-
-**Q: 试卷批改一直显示"AI 批改中"**
-
-批改为后台异步任务，刷新页面可获取最新状态。若超过 15 分钟未完成，记录将自动标记为 `failed`，可重新提交。
-
----
-
-## 配套课件
-
-完整学习课件位于 `EduAgent课件/` 目录，共 10 章：
-
-| 章节 | 内容 |
-|------|------|
-| 第一章 | 项目简介与 Agent 核心概念 |
-| 第二章 | 工具介绍（async / Pydantic / LangChain / LangGraph / FastAPI）|
-| 第三章 | 环境搭建与工程地基 |
-| 第四章 | 简历审查 Agent |
-| 第五章 | RAG 智能问答系统 |
-| 第六章 | 试卷批改 Agent（含 HitL）|
-| 第七章 | 模拟面试 Agent |
-| 第八章 | 系统集成与编排 |
-| 第九章 | 前端集成扩展 |
-| 第十章 | 收尾、能力迁移与面试题集 |
-
-生成 HTML 讲义：
-
-```bash
-# 在 docs/ 目录下执行
-mkdocs serve   # 本地预览（:8080）
-mkdocs build   # 输出静态 HTML 到 site/
-```
-
----
-
-## License
-
-本项目仅供教学使用，未经授权不得用于商业目的。  
-© 黑马程序员
